@@ -11,10 +11,12 @@ class CheckAdminRole
     {
         // Only super_admin (role_id = 1) and manager (role_id = 2) can create accounts
         $allowedRoles = [1, 2];
+        $user = $request->user() ?? auth('api')->user();
 
-        if (!in_array($request->user()->role_id, $allowedRoles)) {
+        if (! $user || ! in_array((int) $user->role_id, $allowedRoles, true)) {
             return response()->json([
-                'error' => 'Unauthorized - Only admins can create accounts'
+                'message' => 'Forbidden',
+                'error'   => 'Unauthorized - Only admins can create accounts',
             ], 403);
         }
 

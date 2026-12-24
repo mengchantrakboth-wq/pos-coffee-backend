@@ -77,10 +77,7 @@ class OrderController extends Controller
                 'order' => $order,
             ], 201);
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json([
-                'error' => 'Validation failed',
-                'messages' => $e->errors()
-            ], 422);
+            throw $e;
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to create order',
@@ -116,10 +113,7 @@ class OrderController extends Controller
                 'order' => $order,
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json([
-                'error' => 'Validation failed',
-                'messages' => $e->errors()
-            ], 422);
+            throw $e;
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to update order',

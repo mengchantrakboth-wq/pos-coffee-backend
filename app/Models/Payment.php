@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class Payment extends Model
 {
+
+    public function getRouteKeyName(): string
+    {
+        return 'payment_id';
+    }
     protected $primaryKey = 'payment_id';
 
     protected $fillable = [

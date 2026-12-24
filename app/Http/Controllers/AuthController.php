@@ -50,8 +50,8 @@ class AuthController extends Controller
                 'password' => 'required|string',
             ]);
 
-            if (! $token = JWTAuth::attempt($credentials)) {
-                return response()->json(['error' => 'Invalid credentials'], 401);
+            if (! $token = auth('api')->attempt($credentials)) {
+                return response()->json(['message' => 'Invalid credentials'], 401);
             }
 
             return $this->respondWithToken($token);
@@ -64,21 +64,21 @@ class AuthController extends Controller
 
     public function me(): JsonResponse
     {
-        return response()->json(['user' => JWTAuth::user()?->load('role')]);
+        return response()->json(['user' => auth('api')->user()?->load('role')]);
     }
 
     public function refresh(): JsonResponse
     {
         try {
-            return $this->respondWithToken(JWTAuth::refresh());
+            return $this->respondWithToken(auth('api')->refresh());
         } catch (Throwable $e) {
-            return response()->json(['error' => 'Token cannot be refreshed'], 401);
+            return response()->json(['message' => 'Token cannot be refreshed'], 401);
         }
     }
 
     public function logout(): JsonResponse
     {
-        JWTAuth::logout();
+        auth('api')->logout();
 
         return response()->json(['message' => 'Logged out successfully']);
     }
@@ -88,8 +88,8 @@ class AuthController extends Controller
         return response()->json([
             'token'      => $token,
             'token_type' => 'bearer',
-            'expires_in' => JWTAuth::factory()->getTTL() * 60,
-            'user'       => JWTAuth::user()?->load('role'),
+            'expires_in' => auth('api')->factory()->getTTL() * 60,
+            'user'       => auth('api')->user()?->load('role'),
         ]);
     }
 

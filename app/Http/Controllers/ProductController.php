@@ -44,7 +44,7 @@ class ProductController extends Controller
 
             return response()->json([
                 'message' => 'Product created successfully',
-                'data'    => $product->load(['categories', 'variants']),
+                'data'    => $product->fresh()->load(['categories', 'variants']),
             ], 201);
         } catch (ValidationException $e) {
             throw $e;

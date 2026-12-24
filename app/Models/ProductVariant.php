@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class ProductVariant extends Model
 {
+
+    public function getRouteKeyName(): string
+    {
+        return 'variant_id';
+    }
     //
     protected $primaryKey = 'variant_id';
 
@@ -13,6 +18,10 @@ class ProductVariant extends Model
         'product_id',
         'size_name',
         'price_modifier',
+    ];
+
+    protected $casts = [
+        'price_modifier' => 'decimal:2',
     ];
 
     public function product()

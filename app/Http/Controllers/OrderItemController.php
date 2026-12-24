@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\OrderItem;
-use App\Models\ProductVariant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -32,27 +32,34 @@ class OrderItemController extends Controller
     // POST /api/orders/{order_id}/items
     public function store(Request $request, $order_id): JsonResponse
     {
+        $order = Order::find($order_id);
+        if (! $order) {
+            return response()->json(['error' => 'Order not found'], 404);
+        }
+
+        $validated = $request->validate([
+            'variant_id' => 'required|integer|exists:product_variants,variant_id',
+            'quantity'   => 'required|integer|min:1',
+            'unit_price' => 'required|numeric|min:0',
+        ]);
+
         try {
-            $order = Order::find($order_id);
-            if (! $order) {
-                return response()->json(['error' => 'Order not found'], 404);
-            }
+            $item = DB::transaction(function () use ($order_id, $validated) {
+                // Lock the order row so concurrent item writes cannot race the total.
+                $lockedOrder = Order::whereKey($order_id)->lockForUpdate()->firstOrFail();
 
-            $request->validate([
-                'variant_id' => 'required|integer|exists:product_variants,variant_id',
-                'quantity'   => 'required|integer|min:1',
-                'unit_price' => 'required|numeric|min:0',
-            ]);
+                $item = OrderItem::create([
+                    'order_id'   => $order_id,
+                    'variant_id' => $validated['variant_id'],
+                    'quantity'   => $validated['quantity'],
+                    'unit_price' => $validated['unit_price'],
+                    'subtotal'   => $validated['quantity'] * $validated['unit_price'],
+                ]);
 
-            $item = OrderItem::create([
-                'order_id'   => $order_id,
-                'variant_id' => $request->variant_id,
-                'quantity'   => $request->quantity,
-                'unit_price' => $request->unit_price,
-                'subtotal'   => $request->quantity * $request->unit_price,
-            ]);
+                $this->updateOrderTotal($lockedOrder);
 
-            $this->updateOrderTotal($order);
+                return $item;
+            });
 
             return response()->json([
                 'message' => 'Item added to order',
@@ -68,30 +75,40 @@ class OrderItemController extends Controller
     // PUT/PATCH /api/orders/{order_id}/items/{item_id}
     public function update(Request $request, $order_id, $item_id): JsonResponse
     {
+        $item = OrderItem::where('order_id', $order_id)
+            ->where('order_item_id', $item_id)
+            ->first();
+
+        if (! $item) {
+            return response()->json(['error' => 'Item not found'], 404);
+        }
+
+        $validated = $request->validate([
+            'quantity'   => 'nullable|integer|min:1',
+            'unit_price' => 'nullable|numeric|min:0',
+        ]);
+
         try {
-            $item = OrderItem::where('order_id', $order_id)
-                ->where('order_item_id', $item_id)
-                ->first();
+            $item = DB::transaction(function () use ($order_id, $item, $validated) {
+                $lockedOrder = Order::whereKey($order_id)->lockForUpdate()->firstOrFail();
+                $lockedItem = OrderItem::where('order_id', $order_id)
+                    ->where('order_item_id', $item->order_item_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            if (! $item) {
-                return response()->json(['error' => 'Item not found'], 404);
-            }
+                $quantity   = $validated['quantity'] ?? $lockedItem->quantity;
+                $unit_price = $validated['unit_price'] ?? $lockedItem->unit_price;
 
-            $request->validate([
-                'quantity'   => 'nullable|integer|min:1',
-                'unit_price' => 'nullable|numeric|min:0',
-            ]);
+                $lockedItem->update([
+                    'quantity'   => $quantity,
+                    'unit_price' => $unit_price,
+                    'subtotal'   => $quantity * $unit_price,
+                ]);
 
-            $quantity   = $request->quantity ?? $item->quantity;
-            $unit_price = $request->unit_price ?? $item->unit_price;
+                $this->updateOrderTotal($lockedOrder);
 
-            $item->update([
-                'quantity'   => $quantity,
-                'unit_price' => $unit_price,
-                'subtotal'   => $quantity * $unit_price,
-            ]);
-
-            $this->updateOrderTotal(Order::find($order_id));
+                return $lockedItem;
+            });
 
             return response()->json(['message' => 'Item updated', 'data' => $item]);
         } catch (ValidationException $e) {
@@ -104,18 +121,24 @@ class OrderItemController extends Controller
     // DELETE /api/orders/{order_id}/items/{item_id}
     public function destroy($order_id, $item_id): JsonResponse
     {
+        $item = OrderItem::where('order_id', $order_id)
+            ->where('order_item_id', $item_id)
+            ->first();
+
+        if (! $item) {
+            return response()->json(['error' => 'Item not found'], 404);
+        }
+
         try {
-            $item = OrderItem::where('order_id', $order_id)
-                ->where('order_item_id', $item_id)
-                ->first();
+            DB::transaction(function () use ($order_id, $item) {
+                $lockedOrder = Order::whereKey($order_id)->lockForUpdate()->firstOrFail();
 
-            if (! $item) {
-                return response()->json(['error' => 'Item not found'], 404);
-            }
+                OrderItem::where('order_id', $order_id)
+                    ->where('order_item_id', $item->order_item_id)
+                    ->delete();
 
-            $item->delete();
-
-            $this->updateOrderTotal(Order::find($order_id));
+                $this->updateOrderTotal($lockedOrder);
+            });
 
             return response()->json(['message' => 'Item removed']);
         } catch (Throwable $e) {
@@ -123,7 +146,7 @@ class OrderItemController extends Controller
         }
     }
 
-    // keeps orders.total_amount equal to the sum of its items
+    // keeps orders.total_amount equal to the sum of its items (call inside a transaction)
     private function updateOrderTotal(Order $order): void
     {
         $order->update([
