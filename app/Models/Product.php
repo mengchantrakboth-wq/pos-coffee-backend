@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class Product extends Model
 {
+
+    public function getRouteKeyName(): string
+    {
+        return 'product_id';
+    }
     //
     protected $primaryKey = 'product_id';
 

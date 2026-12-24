@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class Categories extends Model
 {
+
+    public function getRouteKeyName(): string
+    {
+        return 'category_id';
+    }
     //
     protected $primaryKey = 'category_id';
 

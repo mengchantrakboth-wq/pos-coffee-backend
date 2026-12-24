@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class Role extends Model
 {
+
+    public function getRouteKeyName(): string
+    {
+        return 'role_id';
+    }
     //
     protected $primaryKey = 'role_id';
 

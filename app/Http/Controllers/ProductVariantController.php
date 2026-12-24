@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OrderItem;
 use App\Models\ProductVariant;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -36,7 +37,8 @@ class ProductVariantController extends Controller
                 'required', 'string', 'max:255',
                 Rule::unique('product_variants')->where('product_id', $request->product_id),
             ],
-            'price_modifier' => 'nullable|numeric',
+            // Column is NOT NULL (default 0.00): null must 422 instead of hitting a DB error.
+            'price_modifier' => 'sometimes|numeric',
         ]);
 
         try {
@@ -85,7 +87,7 @@ class ProductVariantController extends Controller
                         ->where('product_id', $productId)
                         ->ignore($variant->variant_id, 'variant_id'),
                 ],
-                'price_modifier' => 'nullable|numeric',
+                'price_modifier' => 'sometimes|numeric',
             ]);
 
             $variant->update($request->only('product_id', 'size_name', 'price_modifier'));
@@ -105,6 +107,14 @@ class ProductVariantController extends Controller
             $variant = ProductVariant::find($variant_id);
             if (! $variant) {
                 return response()->json(['error' => 'Variant not found'], 404);
+            }
+
+            // Check first so we return 409 without triggering a failed FK statement
+            // (a caught FK error would abort an enclosing DB transaction on Postgres).
+            if (OrderItem::where('variant_id', $variant_id)->exists()) {
+                return response()->json([
+                    'error' => 'Cannot delete a variant that is used in orders',
+                ], 409);
             }
 
             $variant->delete();

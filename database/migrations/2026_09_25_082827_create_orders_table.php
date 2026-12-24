@@ -14,9 +14,10 @@ return new class extends Migration
         Schema::create('orders', function (Blueprint $table) {
             $table->id('order_id');
 
-            $table->foreignId('customer_id')->constrained('customers', 'customer_id')->nullOnDelete();
+            // nullOnDelete only changes ON DELETE; the column must also be nullable.
+            $table->foreignId('customer_id')->nullable()->constrained('customers', 'customer_id')->nullOnDelete();
             $table->foreignId('user_id')->constrained('users', 'user_id')->restrictOnDelete();
-            $table->foreignId('table_id')->constrained('tables', 'table_id')->nullOnDelete();
+            $table->foreignId('table_id')->nullable()->constrained('tables', 'table_id')->nullOnDelete();
             $table->timestamp('order_date')->useCurrent();
             $table->string('order_type');
             $table->string('order_status')->default('pending');

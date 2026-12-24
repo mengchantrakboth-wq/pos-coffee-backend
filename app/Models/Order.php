@@ -6,6 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
+
+    public function getRouteKeyName(): string
+    {
+        return 'order_id';
+    }
     //
     protected $primaryKey = 'order_id';
 
